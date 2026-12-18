@@ -17,10 +17,25 @@ dotenv.config();
 // Initialize Express
 const app = express();
 
-// MIDDLEWARE
+// CORS CONFIGURATION
+const allowedOrigins = [
+  "http://localhost:3000",
+  process.env.FRONTEND_URL,
+].filter(Boolean);
 
-// CORS configuration
-app.use(cors());
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests without an Origin header
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error("Not allowed by CORS"));
+    },
+    credentials: true,
+  })
+);
 
 // Parse JSON data
 app.use(express.json());
@@ -28,52 +43,19 @@ app.use(express.json());
 // Parse URL-encoded data
 app.use(express.urlencoded({ extended: true }));
 
-// Serve uploaded images
+// Serve old local uploaded images (if needed)
 app.use(
   "/uploads",
   express.static(path.resolve("uploads"))
 );
 
 // ROUTES
-
 app.use("/api/auth", authRoutes);
-
 app.use("/api/product", productRoutes);
-
 app.use("/api/address", addressRoutes);
-
 app.use("/api/order", orderRoutes);
 
-// TEST ROUTE
-
-app.get("/", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "HANDY HUB Backend is running!",
-  });
-});
-
-// ERROR HANDLING
-
-app.use((error, req, res, next) => {
-  console.error("ERROR:", error);
-
-  res.status(error.code || 500).json({
-    success: false,
-    message: error.message || "Something went wrong",
-  });
-});
-
-// START SERVER
-
-const PORT = process.env.PORT || 5000;
-
-const startServer = async () => {
-  try {
-    // Connect MongoDB
-    await connectDB();
-
-    console.log("MongoDB connected successfully");
+// AI CHAT ROUTE
 app.post("/api/ai/chat", async (req, res) => {
   try {
     const { message, sessionId } = req.body;
@@ -82,6 +64,13 @@ app.post("/api/ai/chat", async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Message is required",
+      });
+    }
+
+    if (!process.env.N8N_WEBHOOK_URL) {
+      return res.status(500).json({
+        success: false,
+        message: "n8n webhook URL is not configured",
       });
     }
 
@@ -111,10 +100,18 @@ app.post("/api/ai/chat", async (req, res) => {
       });
     }
 
-    const data = JSON.parse(responseText);
+    let data;
+
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      return res.status(502).json({
+        success: false,
+        message: "Invalid response received from n8n",
+      });
+    }
 
     return res.status(200).json(data);
-
   } catch (error) {
     console.error("AI Chat Error:", error);
 
@@ -124,11 +121,39 @@ app.post("/api/ai/chat", async (req, res) => {
     });
   }
 });
+
+// TEST ROUTE
+app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "HANDY HUB Backend is running!",
+  });
+});
+
+// ERROR HANDLING
+app.use((error, req, res, next) => {
+  console.error("ERROR:", error);
+
+  res.status(error.statusCode || error.code || 500).json({
+    success: false,
+    message: error.message || "Something went wrong",
+  });
+});
+
+// START SERVER
+const PORT = process.env.PORT || 5000;
+
+const startServer = async () => {
+  try {
+    // Connect MongoDB
+    await connectDB();
+
+    console.log("MongoDB connected successfully");
+
     // Start server
-    app.listen(PORT,"0.0.0.0", () => {
+    app.listen(PORT, "0.0.0.0", () => {
       console.log(`Server is running on port ${PORT}`);
     });
-
   } catch (error) {
     console.error(
       "MongoDB connection error:",
