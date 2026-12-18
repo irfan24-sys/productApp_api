@@ -1,5 +1,28 @@
+
 import Product from "../model/product.js";
 import HttpError from "../helpers/HttpError.js";
+import cloudinary from "../config/cloudinary.js";
+
+// UPLOAD IMAGE TO CLOUDINARY
+const uploadToCloudinary = (fileBuffer) => {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder: "handy-hub/products",
+        resource_type: "image",
+      },
+      (error, result) => {
+        if (error) {
+          return reject(error);
+        }
+
+        resolve(result);
+      }
+    );
+
+    uploadStream.end(fileBuffer);
+  });
+};
 
 // ADD PRODUCT
 export const addProduct = async (req, res, next) => {
@@ -20,7 +43,13 @@ export const addProduct = async (req, res, next) => {
       stock,
     } = req.body;
 
-    if (!name || !description || price === undefined || price === null || !category) {
+    if (
+      !name ||
+      !description ||
+      price === undefined ||
+      price === null ||
+      !category
+    ) {
       return next(
         new HttpError("All required fields must be provided", 400)
       );
@@ -41,8 +70,13 @@ export const addProduct = async (req, res, next) => {
       );
     }
 
-    // Image is optional
-    const imagePath = req.file ? req.file.path : "";
+    // Upload image to Cloudinary
+    let imagePath = "";
+
+    if (req.file) {
+      const result = await uploadToCloudinary(req.file.buffer);
+      imagePath = result.secure_url;
+    }
 
     const product = new Product({
       userId: req.userData.userId,
@@ -262,9 +296,10 @@ export const updateProduct = async (req, res, next) => {
       product.category = category.trim();
     }
 
-    // Update image only when a new image is uploaded
+    // Upload new image to Cloudinary
     if (req.file) {
-      product.image = req.file.path;
+      const result = await uploadToCloudinary(req.file.buffer);
+      product.image = result.secure_url;
     }
 
     // Update stock
