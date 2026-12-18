@@ -74,7 +74,56 @@ const startServer = async () => {
     await connectDB();
 
     console.log("MongoDB connected successfully");
+app.post("/api/ai/chat", async (req, res) => {
+  try {
+    const { message, sessionId } = req.body;
 
+    if (!message) {
+      return res.status(400).json({
+        success: false,
+        message: "Message is required",
+      });
+    }
+
+    const response = await fetch(
+      process.env.N8N_WEBHOOK_URL,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message,
+          sessionId,
+        }),
+      }
+    );
+
+    const responseText = await response.text();
+
+    if (!response.ok) {
+      console.error("n8n error:", responseText);
+
+      return res.status(response.status).json({
+        success: false,
+        message: "n8n webhook request failed",
+        details: responseText,
+      });
+    }
+
+    const data = JSON.parse(responseText);
+
+    return res.status(200).json(data);
+
+  } catch (error) {
+    console.error("AI Chat Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "AI connection failed",
+    });
+  }
+});
     // Start server
     app.listen(PORT,"0.0.0.0", () => {
       console.log(`Server is running on port ${PORT}`);
